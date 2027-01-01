@@ -1,0 +1,8 @@
+name: ElytraCombat
+version: 1.0
+main: me.elytracombat.ElytraCombat
+api-version: '1.21.11'
+permissions:
+  elytracombat.bypass:
+    description: Can still use an elytra in combat
+    default: false
