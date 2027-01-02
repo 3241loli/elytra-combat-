@@ -16,6 +16,7 @@ import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,7 +32,7 @@ public final class ElytraCombat extends JavaPlugin implements Listener {
     // Player -> seconds of combat left
     private final Map<UUID, Integer> combat = new HashMap<>();
 
-    // Marks an elytra that this plugin has switched off
+    // Marks an elytra that the previous version switched off
     private NamespacedKey disabledKey;
     private int ticks;
 
@@ -59,16 +60,32 @@ public final class ElytraCombat extends JavaPlugin implements Listener {
         }
     }
 
-    // Removing the glider component means the game itself sees an elytra that can't fly
+    // Takes the elytra off. Runs every tick in combat, so re-equipping does not work.
     private void disableWorn(Player player) {
-        ItemStack chest = player.getInventory().getChestplate();
-        if (chest == null || chest.getType() != Material.ELYTRA
-                || !chest.hasData(DataComponentTypes.GLIDER)) return;
+        PlayerInventory inv = player.getInventory();
+        ItemStack chest = inv.getChestplate();
+        if (chest == null || chest.getType() != Material.ELYTRA) return;
+        restore(chest); // repairs an elytra disabled by the previous version
 
-        chest.editMeta(meta -> meta.getPersistentDataContainer()
-                .set(disabledKey, PersistentDataType.BYTE, (byte) 1));
-        chest.unsetData(DataComponentTypes.GLIDER);
-        player.getInventory().setChestplate(chest);
+        int slot = inv.firstEmpty();
+        if (slot != -1) {
+            inv.setItem(slot, chest);
+            inv.setChestplate(null);
+        } else {
+            // Inventory full: swap places with the first item that is not an elytra
+            for (int i = 0; i < 36; i++) {
+                ItemStack other = inv.getItem(i);
+                if (other.getType() == Material.ELYTRA) continue;
+                inv.setItem(i, chest);
+                inv.setChestplate(other);
+                break;
+            }
+        }
+        // Only possible if all 36 slots hold elytras
+        if (inv.getChestplate() != null && inv.getChestplate().getType() == Material.ELYTRA) {
+            player.getWorld().dropItem(player.getLocation(), inv.getChestplate());
+            inv.setChestplate(null);
+        }
         player.setGliding(false);
     }
 
